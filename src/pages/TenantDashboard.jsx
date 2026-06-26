@@ -18,6 +18,7 @@ import {
   stores,
   tenantComplaints,
 } from '../data/mockData.js'
+import { generateGeminiText } from '../lib/gemini.js'
 
 const TABS = [
   { id: 'overview', label: 'Store Overview' },
@@ -184,39 +185,16 @@ function TenantDashboard() {
   async function generateInsights() {
     if (isLoadingInsights) return
 
-    const apiKey = import.meta.env.VITE_GEMINI_API_KEY
-    if (!apiKey) {
-      setInsightsError('Missing API key. Add VITE_GEMINI_API_KEY to your .env file.')
-      return
-    }
-
     setInsightsError('')
     setIsLoadingInsights(true)
 
     const prompt = buildInsightsPrompt()
 
     try {
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
-        },
-      )
-
-      if (!response.ok) {
-        throw new Error('Failed to generate insights.')
-      }
-
-      const data = await response.json()
-      const reply =
-        data.candidates?.[0]?.content?.parts?.[0]?.text ??
-        'Unable to generate insights. Please try again.'
-
+      const reply = await generateGeminiText(prompt)
       setInsights(parseInsightCards(reply))
-    } catch {
-      setInsightsError('Something went wrong. Please try again in a moment.')
+    } catch (err) {
+      setInsightsError(err.message || 'Something went wrong. Please try again in a moment.')
     } finally {
       setIsLoadingInsights(false)
     }

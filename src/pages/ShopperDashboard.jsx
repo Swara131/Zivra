@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import Sidebar from '../components/Sidebar.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
 import { stores, offers, events } from '../data/mockData.js'
+import { generateGeminiText } from '../lib/gemini.js'
 
 const TABS = [
   { id: 'stores', label: 'Store Directory' },
@@ -61,42 +62,28 @@ function ShopperDashboard() {
     const prompt = chatInput.trim()
     if (!prompt || isLoadingChat) return
 
-    const apiKey = import.meta.env.VITE_GEMINI_API_KEY
-    if (!apiKey) {
-      setChatError('Missing API key. Add VITE_GEMINI_API_KEY to your .env file.')
-      return
-    }
-
     setChatError('')
     setChatInput('')
     setMessages((prev) => [...prev, { id: Date.now(), role: 'user', text: prompt }])
     setIsLoadingChat(true)
 
+    const conciergePrompt = `You are the AI concierge for Zivra Mall. Answer helpfully using only the mall data below. If a store is not listed, say it is not in Zivra Mall and suggest similar stores.
+
+Mall stores: ${JSON.stringify(stores)}
+Current offers: ${JSON.stringify(offers)}
+Upcoming events: ${JSON.stringify(events)}
+
+Visitor question: ${prompt}`
+
     try {
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
-        },
-      )
-
-      if (!response.ok) {
-        throw new Error('Failed to get a response from the concierge.')
-      }
-
-      const data = await response.json()
-      const reply =
-        data.candidates?.[0]?.content?.parts?.[0]?.text ??
-        'Sorry, I could not generate a response. Please try again.'
+      const reply = await generateGeminiText(conciergePrompt)
 
       setMessages((prev) => [
         ...prev,
         { id: Date.now() + 1, role: 'assistant', text: reply },
       ])
-    } catch {
-      setChatError('Something went wrong. Please try again in a moment.')
+    } catch (err) {
+      setChatError(err.message || 'Something went wrong. Please try again in a moment.')
     } finally {
       setIsLoadingChat(false)
     }
